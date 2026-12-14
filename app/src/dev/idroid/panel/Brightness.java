@@ -16,6 +16,9 @@ final class Brightness implements HostBridge.Handler {
     /** Never darker than this: a window at 0 is too dark to find the slider again. */
     private static final float MIN = 0.1f;
 
+    /** The panel's Brightness, if any: WindowBrightness clears its cache when prefs change. */
+    private static volatile Brightness active;
+
     private final Activity activity;
     private long seq = -1;
     // The first level seen in a showing is not applied, only a level that differs from it:
@@ -25,11 +28,24 @@ final class Brightness implements HostBridge.Handler {
     private float baseline = Float.NaN;
     private String session;  // the daemon run the baseline is from (the file's fourth field)
     // Last level written to the window. WindowBrightness.apply on focus/resume clears it;
-    // reapply() puts it back while the guest slider still owns the panel.
+    // reapply() puts it back while the guest slider still owns the panel. Cleared when the
+    // Android panel brightness prefs change so Settings can take effect again.
     private float applied = Float.NaN;
 
     Brightness(Activity activity) {
         this.activity = activity;
+        active = this;
+    }
+
+    /** Android-side brightness prefs changed: stop reapplying the last guest level. */
+    static void forgetGuest() {
+        Brightness b = active;
+        if (b != null) b.applied = Float.NaN;
+    }
+
+    /** Drops the static pointer when the activity is destroyed. */
+    void release() {
+        if (active == this) active = null;
     }
 
     /** Puts the last guest level back after WindowBrightness.apply resets the window. */

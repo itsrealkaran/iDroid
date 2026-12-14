@@ -52,12 +52,14 @@ final class WindowBrightness {
         follow.setOnCheckedChangeListener((button, checked) -> {
             if (checked == followsSystem(p)) return; // refresh() restores the saved state
             p.edit().putBoolean(FOLLOW, checked).apply();
+            Brightness.forgetGuest();  // Android prefs own the window again
             refresh(a, overlay, follow, bar);
         });
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar view, int value, boolean user) {
                 if (!user || followsSystem(p)) return;
                 p.edit().putInt(KEY, value).apply();
+                Brightness.forgetGuest();  // Android prefs own the window again
                 set(a.getWindow(), value);
                 if (overlay != null) set(overlay, value);
             }
