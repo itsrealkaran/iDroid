@@ -131,14 +131,16 @@ and the phone's code patches (chosen by the cache's UUID; the functions are the 
 
 - **Identity and registry.** The identity file names the iPad and its 1488×2266 panel at
   326 ppi; `chosen` has the phone's fuse state and `display-scale` 2.
-- **A backlight driver.** The iPad's panel is an LCD. BrightnessControl and CoreBrightness
-  (in `backboardd`) build the display's brightness modules, and with them libEDR's server,
-  only for a service matching `backlight-control`; without it Core Animation waits on that
-  server at every change of the display's state and SpringBoard's backlight watchdog ends
-  SpringBoard every 100 seconds. `fwprep registry` adds an `AppleARMBacklight` under the
-  tree's `backlight` node where the node has an LCD's current table, with the brightness
-  range and calibration from the tree's own product values. The brightness the guest sets
-  goes nowhere: the host's screen has its own.
+- **A backlight driver.** BrightnessControl and CoreBrightness (in `backboardd`) build the
+  display's brightness modules, and with them libEDR's server, only for a service matching
+  `backlight-control`; without it Core Animation waits on that server at every change of the
+  display's state and SpringBoard's backlight watchdog ends SpringBoard every 100 seconds.
+  `fwprep registry` adds an `AppleARMBacklight` under the tree's `backlight` node for both
+  LCD panels (iPad, with the tree's product nits) and OLED phones (which omit the LCD current
+  table; a default nits range is used so `DisplayBrightness` is still published). The
+  brightness the guest sets does not drive a real backlight: `idroid-hostd`'s brightness
+  module reads CoreBrightness and writes `/private/var/idroid/brightness`, and the app's
+  `Brightness` handler applies it as the panel window's `screenBrightness`.
 
 From the shell, boot an iPad's root with `ikernel` itself, as the app does:
 

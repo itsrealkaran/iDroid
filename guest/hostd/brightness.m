@@ -21,9 +21,9 @@
 
 static const char kName[] = "brightness";
 static const char kFile[] = "brightness";
-static const double kPeriod = 0.2;
+static const double kPeriod = 0.1;
 static const double kStep = 0.005;  // what counts as a change
-static const int kStable = 3;       // identical polls before a new level is published
+static const int kStable = 2;       // identical polls before a new level is published
 
 @interface NSObject (IDroidBrightnessClient)
 - (id)copyPropertyForKey:(NSString*)key;
