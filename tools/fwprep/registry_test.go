@@ -299,9 +299,9 @@ func TestMotionServicesAreThePhonesAlone(t *testing.T) {
 	}
 }
 
-// A panel lit from behind has its backlight's driver, with the product's range from the
-// tree; one whose pixels light themselves (the phone's) has none.
-func TestBacklightDriverIsTheLitPanelsAlone(t *testing.T) {
+// A backlight node gets AppleARMBacklight: LCD trees carry product nits; OLED phones still
+// need the driver so CoreBrightness exposes DisplayBrightness for the host brightness bridge.
+func TestBacklightDriverForPhoneAndPad(t *testing.T) {
 	tree := func(model string, lit bool) *dtNode {
 		light := &dtNode{props: []dtProp{{name: "name", value: []byte("backlight\x00")},
 			{name: "LmaxProduct", value: u32(500 << 16)}, {name: "LmidProduct", value: u32(140 << 16)},
@@ -326,16 +326,17 @@ func TestBacklightDriverIsTheLitPanelsAlone(t *testing.T) {
 		}
 		return nil
 	}
-	if d := find(buildRegistry(tree("iPhone14,7", false), false)); d != nil {
-		t.Error("phone: a backlight driver")
+	for _, model := range []string{"iPhone14,7", "iPad14,1"} {
+		lit := model == "iPad14,1"
+		d := find(buildRegistry(tree(model, lit), false))
+		if d == nil {
+			t.Fatalf("%s: no backlight driver", model)
+		}
+		if v, _ := d.props.get("backlight-control"); v != vBool(true) {
+			t.Errorf("%s: backlight-control = %v", model, v)
+		}
 	}
 	d := find(buildRegistry(tree("iPad14,1", true), false))
-	if d == nil {
-		t.Fatal("iPad: no backlight driver")
-	}
-	if v, _ := d.props.get("backlight-control"); v != vBool(true) {
-		t.Errorf("backlight-control = %v", v)
-	}
 	params, _ := d.props.get("IODisplayParameters")
 	nits, _ := params.(vDict).get("BrightnessMilliNits")
 	for k, want := range map[string]uint64{"min": 2000, "max": 500000, "value": 140000} {
