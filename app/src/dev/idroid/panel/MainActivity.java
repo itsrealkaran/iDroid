@@ -51,6 +51,7 @@ public final class MainActivity extends Activity {
             panel.syncRotation();
         }
     };
+    private Brightness brightness;
     /** The host bridges in iOS's userland (guest/hostd); features register their files on it. */
     private HostBridge host;
     private Kernel.EndListener end;  // Kernel.onEnd while this activity is the one
@@ -190,7 +191,8 @@ public final class MainActivity extends Activity {
         if (device.ios()) homeReady = new HomeReady(this, panel, new GuestShare(this, device.home(this)));
         if (device.ios()) {  // idroid-hostd is built for iOS (GuestFiles)
             host = new HostBridge(this);
-            host.on(Brightness.FILE, new Brightness(this));  // iOS's brightness slider is this screen's
+            brightness = new Brightness(this);
+            host.on(Brightness.FILE, brightness);  // iOS's brightness slider is this screen's
         }
         if (watch) setContentView(withWatchCase(panel));
         else if (mac) {
@@ -614,6 +616,7 @@ public final class MainActivity extends Activity {
         if (panel != null && !isInPictureInPictureMode()) openCameraLink();
         updatePip();
         WindowBrightness.apply(this);
+        if (brightness != null) brightness.reapply();  // guest slider wins over WindowBrightness
         applyImmersiveMode();
     }
 
@@ -667,6 +670,7 @@ public final class MainActivity extends Activity {
         if (hasFocus) {
             if (decor != null) decor.removeCallbacks(releaseKeysIfUnfocused);
             WindowBrightness.apply(this);
+            if (brightness != null) brightness.reapply();  // guest slider wins over WindowBrightness
             if (pendingQuickActions) {
                 pendingQuickActions = false;
                 quickActions.show();

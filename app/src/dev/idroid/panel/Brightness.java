@@ -24,9 +24,18 @@ final class Brightness implements HostBridge.Handler {
     // start), and a level left from an earlier run is not this one's.
     private float baseline = Float.NaN;
     private String session;  // the daemon run the baseline is from (the file's fourth field)
+    // Last level written to the window. WindowBrightness.apply on focus/resume clears it;
+    // reapply() puts it back while the guest slider still owns the panel.
+    private float applied = Float.NaN;
 
     Brightness(Activity activity) {
         this.activity = activity;
+    }
+
+    /** Puts the last guest level back after WindowBrightness.apply resets the window. */
+    void reapply() {
+        if (Float.isNaN(applied)) return;
+        setWindow(applied);
     }
 
     @Override
@@ -43,6 +52,7 @@ final class Brightness implements HostBridge.Handler {
         if (run != null && !run.equals(session)) {
             session = run;
             baseline = level;
+            applied = Float.NaN;
             return;
         }
         if (Float.isNaN(baseline)) {
@@ -52,6 +62,11 @@ final class Brightness implements HostBridge.Handler {
         if (Math.abs(level - baseline) < 0.01f) return;
         baseline = -1;  // moved: every later level is the slider's
         float value = Math.max(MIN, Math.min(1f, level));
+        applied = value;
+        setWindow(value);
+    }
+
+    private void setWindow(float value) {
         activity.runOnUiThread(() -> {
             WindowManager.LayoutParams lp = activity.getWindow().getAttributes();
             if (lp.screenBrightness == value) return;
