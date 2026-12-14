@@ -64,6 +64,8 @@ public final class MainActivity extends Activity {
     private final ReturnKey returnKey = new ReturnKey();
     private Thread bootWatch;  // the boot's end, if this app process started it (watchBoot)
     private int bootWatched = -1;  // the boot that watcher belongs to: a new boot gets its own
+    /** Bumped in onStart/onStop so a late boot thread cannot HomeReady.start after stop. */
+    private int bootGeneration;
 
     /** The watch's case around its panel, with the Digital Crown and the side button (WatchCase). */
     private WatchCase watchCase;
@@ -690,6 +692,8 @@ public final class MainActivity extends Activity {
         if (panel != null && !mac && !watch) panel.syncRotation();
         final android.content.Context app = getApplicationContext();
         final PanelLink startLink = link;
+        final int generation;
+        synchronized (this) { generation = ++bootGeneration; }
         // Seed the phone's ringer position before starting the boot thread so
         // PanelLink's connect handshake never sends its default (ring=true) ahead
         // of the actual Android ringer mode (#1103).
@@ -708,7 +712,10 @@ public final class MainActivity extends Activity {
                 startLink.start(port);
                 startSound.start(port + 1);
             }
-            if (homeReady != null) homeReady.start();  // after the boot: a new one has removed what the last said
+            // Only if this activity start is still current: onStop bumps bootGeneration.
+            synchronized (MainActivity.this) {
+                if (generation == bootGeneration && homeReady != null) homeReady.start();
+            }
             if (state == Kernel.State.FAILED)
                 panel.setStatus(Device.current(app).words(app.getString(R.string.status_failed)).toString(),
                         app.getString(R.string.status_failed_detail));
@@ -842,6 +849,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
+        synchronized (this) { bootGeneration++; }  // invalidate in-flight boot → HomeReady.start
         if (host != null) host.stop();
         View decor = getWindow().peekDecorView();
         if (decor != null) decor.removeCallbacks(releaseKeysIfUnfocused);
@@ -867,6 +875,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (brightness != null) brightness.release();
         if (Kernel.onEnd == end) Kernel.onEnd = null;
         if (mac && isFinishing()) MacExternalDisplay.setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY);
         super.onDestroy();
