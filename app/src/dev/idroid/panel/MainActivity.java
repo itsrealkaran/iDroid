@@ -51,6 +51,8 @@ public final class MainActivity extends Activity {
             panel.syncRotation();
         }
     };
+    /** The host bridges in iOS's userland (guest/hostd); features register their files on it. */
+    private HostBridge host;
     private Kernel.EndListener end;  // Kernel.onEnd while this activity is the one
     private boolean watch;
     private boolean mac;
@@ -186,6 +188,10 @@ public final class MainActivity extends Activity {
         panel.setLink(link);
         if (device.ios()) LocationLink.ask(this);  // where it is, for iOS's Location Services (asked once)
         if (device.ios()) homeReady = new HomeReady(this, panel, new GuestShare(this, device.home(this)));
+        if (device.ios()) {  // idroid-hostd is built for iOS (GuestFiles)
+            host = new HostBridge(this);
+            host.on(Brightness.FILE, new Brightness(this));  // iOS's brightness slider is this screen's
+        }
         if (watch) setContentView(withWatchCase(panel));
         else if (mac) {
             setContentView(withMacControls(panel));
@@ -722,6 +728,7 @@ public final class MainActivity extends Activity {
         android.content.IntentFilter ringer = new android.content.IntentFilter(android.media.AudioManager.RINGER_MODE_CHANGED_ACTION);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(ringerMode, ringer, android.content.Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(ringerMode, ringer);
+        if (host != null) host.start();
         if (macExternal != null) macExternal.start();
         if (Device.current(this).ios()) LocationLink.start(this);  // while iDroid is in front (where the permission is granted)
     }
@@ -831,6 +838,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
+        if (host != null) host.stop();
         View decor = getWindow().peekDecorView();
         if (decor != null) decor.removeCallbacks(releaseKeysIfUnfocused);
         if (macControls != null) macControls.releaseAllKeys();
