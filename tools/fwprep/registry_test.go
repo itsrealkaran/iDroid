@@ -350,6 +350,80 @@ func TestBacklightDriverForPhoneAndPad(t *testing.T) {
 	}
 }
 
+// A phone registry stamped v7 with no retained DeviceTree still picks up AppleARMBacklight
+// when refreshing to v8 (OLED had the backlight node but no driver before).
+func TestMigrateV7AddsPhoneBacklightDriver(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, registryDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dt := &dtNode{
+		props: []dtProp{{name: "model", value: []byte("iPhone14,7\x00")}},
+		children: []*dtNode{{props: []dtProp{
+			{name: "name", value: []byte("backlight\x00")},
+		}}},
+	}
+	legacy := buildRegistry(dt, false)
+	// Strip the driver so this looks like a pre-v8 phone registry.
+	var strip func(n *regNode)
+	strip = func(n *regNode) {
+		kept := n.children[:0]
+		for _, c := range n.children {
+			if c.class == "AppleARMBacklight" {
+				continue
+			}
+			strip(c)
+			kept = append(kept, c)
+		}
+		n.children = kept
+	}
+	strip(legacy)
+	if err := os.WriteFile(filepath.Join(dir, registryFile), serializeRegistry(nodeValue(legacy)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, registryStamp), []byte("7\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if made, err := refreshRegistry(root, ""); err != nil || !made {
+		t.Fatalf("v7 migrate: made %v, err %v", made, err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, registryFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := registryReader{data: b[4:]}
+	migrated, err := r.value(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var find func(value) bool
+	find = func(v value) bool {
+		node, children, ok := registryNodes(v)
+		if !ok {
+			return false
+		}
+		if class, _ := node.get("class"); class == vStr("AppleARMBacklight") {
+			return true
+		}
+		for _, c := range children {
+			if find(c) {
+				return true
+			}
+		}
+		return false
+	}
+	if !find(migrated) {
+		t.Fatal("v7 migrate did not add AppleARMBacklight")
+	}
+	if stamp, err := os.ReadFile(filepath.Join(dir, registryStamp)); err != nil || string(stamp) != registryVersion {
+		t.Fatalf("stamp = %q (%v), want %q", stamp, err, registryVersion)
+	}
+	if made, err := refreshRegistry(root, ""); err != nil || made {
+		t.Fatalf("second refresh: made %v, err %v", made, err)
+	}
+}
+
 // buildMacRegistry seeds housing-color and an empty syscfg-v2-data header on /chosen so
 // libMobileGestalt does not wait 5 seconds per AppKit launch for AppleDiagnosticDataAccessReadOnly.
 func TestMacChosenSysCfgAndHousingColor(t *testing.T) {

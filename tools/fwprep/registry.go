@@ -856,7 +856,8 @@ func refreshRegistry(root, tree string) (bool, error) {
 		return false, fmt.Errorf("registry.bin is missing or invalid (%w) and no device tree is available", regErr)
 	}
 	switch string(stamp) {
-	case "", "1\n", "2\n", "3\n", "4\n", "5\n", "6\n":
+	case "", "1\n", "2\n", "3\n", "4\n", "5\n", "6\n", "7\n":
+		// 7→8: phone OLED also needs AppleARMBacklight (migrateRegistry adds it).
 		return true, migrateRegistry(dir)
 	default:
 		return false, fmt.Errorf("cannot migrate registry version %q without its device tree", stamp)
