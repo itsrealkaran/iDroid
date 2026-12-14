@@ -48,15 +48,21 @@ final class HomeReady {
 
     /** Tells the panel now, and when the file comes. */
     synchronized void start() {
-        if (!watching) DirWatch.add(dir, watcher);  // the directory's one watch (DirWatch)
-        watching = true;
+        if (!watching) {
+            watching = true;
+            DirWatch.add(dir, watcher);  // the directory's one watch (DirWatch)
+        }
         check();
     }
 
     synchronized void stop() {
+        // Drop watching first so a late DirWatch callback cannot revive share / the panel
+        // after the activity has stopped (and keep the activity reachable).
+        if (watching) {
+            watching = false;
+            DirWatch.remove(dir, watcher);
+        }
         share.stop();
-        if (watching) DirWatch.remove(dir, watcher);
-        watching = false;
     }
 
     private synchronized void check() {
