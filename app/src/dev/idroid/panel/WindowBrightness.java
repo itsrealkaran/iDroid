@@ -34,9 +34,11 @@ final class WindowBrightness {
     }
 
     static void apply(Activity a, int guest) {
-        if (guest >= 0 && prefs(a).getBoolean(GUEST, false) && Device.current(a) == Device.PHONE)
+        if (guest >= 0 && prefs(a).getBoolean(GUEST, false) && Device.current(a) == Device.PHONE) {
+            // Persist so Settings' seekbar and a later apply() match Control Center.
+            prefs(a).edit().putBoolean(FOLLOW, false).putInt(KEY, guest).apply();
             set(a.getWindow(), guest);
-        else apply(a);
+        } else apply(a);
     }
 
     static void apply(Activity a) {
