@@ -427,7 +427,10 @@ public final class SettingsActivity extends Activity {
             android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);
             ui.switchRow(g, getString(R.string.panel_guest), getString(R.string.panel_guest_detail),
                     prefs.getBoolean(WindowBrightness.GUEST, false),
-                    (button, checked) -> prefs.edit().putBoolean(WindowBrightness.GUEST, checked).apply());
+                    (button, checked) -> {
+                        prefs.edit().putBoolean(WindowBrightness.GUEST, checked).apply();
+                        MainActivity.refreshBrightnessFromPrefs();
+                    });
         }
         if (current == Device.MAC) {
             android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);

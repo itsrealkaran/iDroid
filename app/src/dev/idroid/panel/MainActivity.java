@@ -688,6 +688,17 @@ public final class MainActivity extends Activity {
         else WindowBrightness.apply(this);
     }
 
+    /**
+     * Settings flipped "Use guest brightness": re-apply on the visible panel. GUEST is already
+     * re-read on every IDPW apply (SharedPreferences cache); this only covers the gap until the
+     * next event / onResume. No listener — one call per toggle.
+     */
+    static void refreshBrightnessFromPrefs() {
+        MainActivity a = visible == null ? null : visible.get();
+        if (a == null || a.isFinishing() || a.isDestroyed()) return;
+        a.runOnUiThread(a::applyPanelBrightness);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
