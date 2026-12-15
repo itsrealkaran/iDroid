@@ -1541,7 +1541,8 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             if (!isConnected) cursorVisible = false;
             if (wasUp) downSince = now;
         }
-        if (!isConnected) onBrightness(source, -1);
+        // Keep the last guest level across brief panel reconnects; a fresh IDPW updates it.
+        // Clearing to -1 here forced Settings prefs / window back to a stale KEY mid-boot.
         if (previous != null) removeCallbacks(previous);
         if (isConnected) {
             int q;
