@@ -94,6 +94,10 @@ struct BrightnessShared {
   std::atomic<uint32_t> generation{0};  // bumps on every distinct publish
 };
 BrightnessShared* g_brightness_shm = nullptr;
+// The panel listener (serve_client) often runs in a guest that called start(), not in the
+// first process where init_brightness() ran. Each process that serves IDPW needs its own
+// watcher to copy shm into that process's g_brightness and wake its g_cond.
+std::atomic<bool> g_brightness_watch_started{false};
 uint32_t g_sensor_us[kSensors + 1] = {};  // by Sensor: how often iOS wants its samples, 0 none (under g_lock)
 uint32_t g_cursor_img_seq = 0;  // under g_lock
 uint32_t g_cursor_w = 0, g_cursor_h = 0;  // under g_lock
@@ -1125,6 +1129,8 @@ int volume_open(bool cloexec) {
   return pair[1];
 }
 
+void ensure_brightness_watch();
+
 void start() {
   if (!served() || g_started.exchange(true)) return;
   // changed() 每帧都可能调用。仅获得启动权的线程读写重试时间，避免失败时逐帧创建线程和刷日志。
@@ -1133,6 +1139,8 @@ void start() {
     g_started = false;
     return;
   }
+  // Same process as serve_client: copy guest shm publishes into this process's g_brightness.
+  ensure_brightness_watch();
   pthread_t t;
   pthread_attr_t attr;
   pthread_attr_init(&attr);
@@ -1447,16 +1455,22 @@ void* brightness_watch(void*) {
   }
 }
 
-void init_brightness() {
-  if (g_brightness_shm) return;
-  g_brightness_shm = new (shm::alloc(sizeof(BrightnessShared))) BrightnessShared();
+void ensure_brightness_watch() {
+  if (!g_brightness_shm || g_brightness_watch_started.exchange(true)) return;
   pthread_t wt;
   const int err = create_host_thread(&wt, nullptr, brightness_watch, nullptr);
   if (err != 0) {
+    g_brightness_watch_started.store(false, std::memory_order_release);
     logf("ikernel: brightness: cannot start watcher: errno %d", err);
     return;
   }
   pthread_detach(wt);
+}
+
+void init_brightness() {
+  if (g_brightness_shm) return;
+  g_brightness_shm = new (shm::alloc(sizeof(BrightnessShared))) BrightnessShared();
+  // Watcher starts with the panel listener (start): that is often a guest process.
 }
 
 void brightness(uint32_t slider) {

@@ -172,8 +172,8 @@ struct TorchSession {
 // The panel is switched on or off (it starts on).
 void power(bool on);
 // CoreBrightness's 16.16 slider (DisplayBrightnessSliderPosition). Guest IOKit runs in
-// forked children; init_brightness() places the published value in shm so the parent's
-// panel server can send it on IDPW.
+// forked children; the value is published in shm. The panel listener (often also a guest)
+// copies it into process-local state for IDPW.
 void init_brightness();
 void brightness(uint32_t slider);
 
