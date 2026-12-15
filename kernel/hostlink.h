@@ -171,6 +171,10 @@ struct TorchSession {
 
 // The panel is switched on or off (it starts on).
 void power(bool on);
+// CoreBrightness's 16.16 slider (DisplayBrightnessSliderPosition). Guest IOKit runs in
+// forked children; init_brightness() places the published value in shm so the parent's
+// panel server can send it on IDPW.
+void init_brightness();
 void brightness(uint32_t slider);
 
 // How often iOS wants a motion sensor's samples (microseconds between them, 0: none).

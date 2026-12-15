@@ -86,7 +86,14 @@ uint32_t g_host_changes = 0;  // those of pictures the GPU's host shows itself (
 std::atomic<bool (*)(Picture*)> g_scanout_lock{nullptr};
 std::atomic<void (*)()> g_scanout_unlock{nullptr};
 bool g_power = true;
-uint32_t g_brightness = 0;  // slider + 1, zero until CoreBrightness publishes a position
+uint32_t g_brightness = 0;  // slider + 1, zero until CoreBrightness publishes a position (parent copy)
+// Guest set_properties runs in children; the panel server thread lives only in the first
+// process. Shared so brightness() from any guest wakes the parent's IDPW path.
+struct BrightnessShared {
+  std::atomic<uint32_t> value{0};       // slider + 1; 0 = none yet
+  std::atomic<uint32_t> generation{0};  // bumps on every distinct publish
+};
+BrightnessShared* g_brightness_shm = nullptr;
 uint32_t g_sensor_us[kSensors + 1] = {};  // by Sensor: how often iOS wants its samples, 0 none (under g_lock)
 uint32_t g_cursor_img_seq = 0;  // under g_lock
 uint32_t g_cursor_w = 0, g_cursor_h = 0;  // under g_lock
@@ -1414,13 +1421,61 @@ void torch_after_fork(bool child) {
 
 void set_input_sink(InputSink sink) { g_sink.store(sink); }
 
-void brightness(uint32_t slider) {
-  pthread_mutex_lock(&g_lock);
-  if (g_brightness != slider + 1) {
-    g_brightness = slider + 1;
-    pthread_cond_broadcast(&g_cond);
+// Parent-only: shm publishes → copy under g_lock → wake panel clients (IDPW).
+void* brightness_watch(void*) {
+  BrightnessShared* s = g_brightness_shm;
+  if (!s) return nullptr;
+  uint32_t seen = 0;
+  while (true) {
+    const uint32_t now = s->generation.load(std::memory_order_acquire);
+    if (now == seen) {
+      shm::wait(&s->generation, seen, -1);
+      continue;
+    }
+    seen = now;
+    const uint32_t value = s->value.load(std::memory_order_acquire);
+    pthread_mutex_lock(&g_lock);
+    if (g_brightness != value) {
+      g_brightness = value;
+      pthread_cond_broadcast(&g_cond);
+      static int logged;
+      if ((logged++ % 20) == 0)
+        logf("ikernel: brightness: panel %.3f",
+             value ? (value - 1) / 65536.f : -1.f);
+    }
+    pthread_mutex_unlock(&g_lock);
   }
-  pthread_mutex_unlock(&g_lock);
+}
+
+void init_brightness() {
+  if (g_brightness_shm) return;
+  g_brightness_shm = new (shm::alloc(sizeof(BrightnessShared))) BrightnessShared();
+  pthread_t wt;
+  const int err = create_host_thread(&wt, nullptr, brightness_watch, nullptr);
+  if (err != 0) {
+    logf("ikernel: brightness: cannot start watcher: errno %d", err);
+    return;
+  }
+  pthread_detach(wt);
+}
+
+void brightness(uint32_t slider) {
+  const uint32_t value = slider + 1;
+  BrightnessShared* s = g_brightness_shm;
+  if (!s) {
+    // Before init_brightness (should not happen on a normal boot path).
+    pthread_mutex_lock(&g_lock);
+    if (g_brightness != value) {
+      g_brightness = value;
+      pthread_cond_broadcast(&g_cond);
+    }
+    pthread_mutex_unlock(&g_lock);
+    return;
+  }
+  const uint32_t prev = s->value.exchange(value, std::memory_order_acq_rel);
+  if (prev == value) return;
+  s->generation.fetch_add(1, std::memory_order_release);
+  shm::futex_wake_all(&s->generation);
 }
 
 void power(bool on) {
