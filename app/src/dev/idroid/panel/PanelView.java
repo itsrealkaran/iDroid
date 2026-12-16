@@ -177,6 +177,17 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             }
         }
         if (resetOrientation) removeCallbacks(orientationResync);
+        // Keep the last guest level across reconnects to the same boot. A fresh boot
+        // must not keep the previous guest's override if the new IDPW stays unavailable.
+        if (fresh) {
+            post(() -> {
+                synchronized (lock) {
+                    if (link != source) return;
+                }
+                guestBrightness = -1;
+                if (getContext() instanceof Activity) applyBrightness((Activity) getContext());
+            });
+        }
     }
 
     void sampleFrames() {
