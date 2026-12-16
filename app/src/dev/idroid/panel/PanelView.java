@@ -177,17 +177,19 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             }
         }
         if (resetOrientation) removeCallbacks(orientationResync);
-        // Keep the last guest level across reconnects to the same boot. A fresh boot
-        // must not keep the previous guest's override if the new IDPW stays unavailable.
-        if (fresh) {
-            post(() -> {
-                synchronized (lock) {
-                    if (link != source) return;
-                }
-                guestBrightness = -1;
-                if (getContext() instanceof Activity) applyBrightness((Activity) getContext());
-            });
-        }
+        // Keep the last guest level across reconnects to the same boot. A replacement
+        // BootStats is a new guest: drop the cached level even when this observation is
+        // not marked fresh. A retired link can skip the first fresh observe, and the
+        // next start then passes fresh=false while Kernel.stats is already the new boot.
+        post(() -> {
+            synchronized (lock) {
+                if (link != source) return;
+            }
+            if (guestBrightnessBoot == boot) return;
+            guestBrightnessBoot = boot;
+            guestBrightness = -1;
+            if (getContext() instanceof Activity) applyBrightness((Activity) getContext());
+        });
     }
 
     void sampleFrames() {
@@ -1407,6 +1409,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     }
 
     private int guestBrightness = -1;  // main thread
+    private BootStats guestBrightnessBoot;  // boot that supplied guestBrightness; main thread
 
     void applyBrightness(Activity a) {
         WindowBrightness.apply(a, guestBrightness);
@@ -1415,9 +1418,12 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     @Override
     public void onBrightness(PanelLink source, int percent) {
         post(() -> {
+            BootStats boot;
             synchronized (lock) {
                 if (link != source) return;
+                boot = stats;
             }
+            guestBrightnessBoot = boot;
             guestBrightness = percent;
             if (getContext() instanceof Activity) applyBrightness((Activity) getContext());
         });
