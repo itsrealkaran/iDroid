@@ -89,9 +89,9 @@ uint32_t g_host_changes = 0;  // those of pictures the GPU's host shows itself (
 std::atomic<bool (*)(Picture*)> g_scanout_lock{nullptr};
 std::atomic<void (*)()> g_scanout_unlock{nullptr};
 bool g_power = true;
-uint32_t g_brightness = 0;  // slider + 1, zero until CoreBrightness publishes a position (parent copy)
-// Guest set_properties runs in children; the panel server thread lives only in the first
-// process. Shared so brightness() from any guest wakes the parent's IDPW path.
+uint32_t g_brightness = 0;  // slider + 1, zero until CoreBrightness publishes a position (this process)
+// Guest set_properties runs in children. The framebuffer-owning guest often serves the
+// panel; shm lets brightness() from any guest wake that process's IDPW path.
 struct BrightnessShared {
   std::atomic<uint32_t> value{0};       // slider + 1; 0 = none yet
   std::atomic<uint32_t> generation{0};  // bumps on every distinct publish
@@ -1435,7 +1435,7 @@ void torch_after_fork(bool child) {
 
 void set_input_sink(InputSink sink) { g_sink.store(sink); }
 
-// Parent-only: shm publishes → copy under g_lock → wake panel clients (IDPW).
+// Framebuffer-owning guest: shm publishes → copy under g_lock → wake panel clients (IDPW).
 void* brightness_watch(void*) {
   BrightnessShared* s = g_brightness_shm;
   if (!s) return nullptr;
