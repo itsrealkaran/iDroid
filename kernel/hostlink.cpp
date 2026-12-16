@@ -478,8 +478,12 @@ void* listen_main(void*) {
   const int ls_tcp = g_port > 0 ? listen_tcp(g_port, 4, "panel") : -1;
   if (ls_unix < 0 && ls_tcp < 0) return nullptr;
   while (true) {
+    // Watcher startup is independent of g_started: a failed create must retry even
+    // after the listener is up, or IDPW never carries a live brightness.
+    ensure_brightness_watch();
     pollfd fds[2] = {{ls_unix, POLLIN, 0}, {ls_tcp, POLLIN, 0}};
-    if (poll(fds, 2, -1) < 0) {
+    const int timeout = g_brightness_watch_started.load(std::memory_order_acquire) ? -1 : 1000;
+    if (poll(fds, 2, timeout) < 0) {
       if (errno == EINTR) continue;
       break;
     }
@@ -491,6 +495,7 @@ void* listen_main(void*) {
         if (errno == EMFILE || errno == ENFILE || errno == ENOBUFS || errno == ENOMEM) usleep(100000);
         continue;
       }
+      ensure_brightness_watch();
       pthread_t thread;
       const int err = create_host_thread(&thread, nullptr, serve_client,
                                          reinterpret_cast<void*>(static_cast<intptr_t>(fd)));
@@ -1456,10 +1461,14 @@ void* brightness_watch(void*) {
 }
 
 void ensure_brightness_watch() {
-  if (!g_brightness_shm || g_brightness_watch_started.exchange(true)) return;
+  if (!g_brightness_shm || g_brightness_watch_started.load(std::memory_order_acquire)) return;
+  static uint64_t retry_at = 0;
+  if (retry_at && now_ms() < retry_at) return;
+  if (g_brightness_watch_started.exchange(true)) return;
   pthread_t wt;
   const int err = create_host_thread(&wt, nullptr, brightness_watch, nullptr);
   if (err != 0) {
+    retry_at = now_ms() + 1000;
     g_brightness_watch_started.store(false, std::memory_order_release);
     logf("ikernel: brightness: cannot start watcher: errno %d", err);
     return;
