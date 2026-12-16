@@ -47,6 +47,9 @@ int g_port = kDefaultPort;
 const char* g_panel_socket = nullptr;
 const char* g_audio_socket = nullptr;
 int g_refresh_hz = 60;
+
+void ensure_brightness_watch();
+
 namespace {
 
 // Whether there is a panel link at all: a TCP port or a Unix socket.
@@ -1133,8 +1136,6 @@ int volume_open(bool cloexec) {
   }
   return pair[1];
 }
-
-void ensure_brightness_watch();
 
 void start() {
   if (!served() || g_started.exchange(true)) return;
