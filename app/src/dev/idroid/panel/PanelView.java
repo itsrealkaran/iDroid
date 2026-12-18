@@ -796,13 +796,19 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         RectF pb = new RectF();
         path.computeBounds(pb, true /* exact */);
         if (pb.isEmpty()) return fromBounds;
-        if (!cutoutOnEdge(pb.centerX(), pb.centerY(), windowW, windowH)) return fromBounds;
+        // getCutoutPath() is in display coordinates; bounding rects are window-relative.
+        // Convert the path into window space before the edge check and centre comparison.
+        int[] onScreen = new int[2];
+        getLocationOnScreen(onScreen);
+        float pathWindowX = pb.centerX() - (onScreen[0] - at[0]);
+        float pathWindowY = pb.centerY() - (onScreen[1] - at[1]);
+        if (!cutoutOnEdge(pathWindowX, pathWindowY, windowW, windowH)) return fromBounds;
         float[] fromPath = new float[] {
-                pb.centerX() - at[0], pb.centerY() - at[1], pb.width(), pb.height()};
+                pathWindowX - at[0], pathWindowY - at[1], pb.width(), pb.height()};
         // Prefer the path only when the bounding box is clearly skewed off the hole (otherwise
         // keep the historical bounding-rect centre so well-behaved devices are unchanged).
         if (fromBounds == null) return fromPath;
-        float skew = Math.hypot(fromPath[0] - fromBounds[0], fromPath[1] - fromBounds[1]);
+        double skew = Math.hypot(fromPath[0] - fromBounds[0], fromPath[1] - fromBounds[1]);
         float holeSize = Math.max(1f, Math.min(fromPath[2], fromPath[3]));
         return skew > holeSize * 0.25f ? fromPath : fromBounds;
     }
